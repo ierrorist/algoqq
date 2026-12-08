@@ -1,0 +1,6 @@
+{
+  "name": "Algorithm Quest",
+  "description": "A 7-day futuristic algorithmic adventure game teaching computational thinking, logic gates, loops, optimization, debugging, and pattern recognition.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

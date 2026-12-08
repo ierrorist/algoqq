@@ -1,0 +1,371 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isTeacher() {
+      return isVerified() && (
+        request.auth.token.email == 'sainaadiban78@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAvatar(avatar) {
+      return avatar in ['byte', 'nova', 'orbit', 'quasar', 'pulse', 'vega'];
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidIntList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is int);
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 64));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidCampaignConfig(data) {
+      return data.keys().hasAll(['startDate', 'startTimestamp', 'campaignTitle', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['startDate', 'startTimestamp', 'campaignTitle', 'updatedAt', 'updatedBy']) &&
+        isValidDateStr(data.startDate) &&
+        data.startTimestamp is timestamp &&
+        data.campaignTitle is string && data.campaignTitle.size() >= 1 && data.campaignTitle.size() <= 100 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'createdAt']) &&
+        data.uid is string && data.uid == adminId && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStudentProfile(data, studentId) {
+      return data.keys().hasAll([
+          'uid', 'nickname', 'fullName', 'email', 'avatarId', 'role',
+          'xp', 'playerLevel', 'totalScore', 'completedLevels', 'bestScores',
+          'unlockedOverride', 'lockedOverride', 'achievements', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'nickname', 'fullName', 'email', 'avatarId', 'role',
+          'xp', 'playerLevel', 'totalScore', 'completedLevels', 'bestScores',
+          'unlockedOverride', 'lockedOverride', 'achievements', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == studentId && data.uid.size() <= 128 &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 30 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isValidAvatar(data.avatarId) &&
+        data.role in ['student', 'teacher'] &&
+        data.xp is int && data.xp >= 0 && data.xp <= 100000 &&
+        data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 100 &&
+        data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 7000 &&
+        isValidIntList(data.completedLevels, 7) &&
+        data.bestScores is map && data.bestScores.size() <= 7 &&
+        isValidIntList(data.unlockedOverride, 7) &&
+        isValidIntList(data.lockedOverride, 7) &&
+        isValidStringList(data.achievements, 20) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLeaderboardEntry(data, studentId) {
+      return data.keys().hasAll([
+          'uid', 'nickname', 'avatarId', 'totalScore', 'completedCount', 'playerLevel', 'isPublic', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'nickname', 'avatarId', 'totalScore', 'completedCount', 'playerLevel', 'isPublic', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == studentId && data.uid.size() <= 128 &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 30 &&
+        isValidAvatar(data.avatarId) &&
+        data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 7000 &&
+        data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 7 &&
+        data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 100 &&
+        data.isPublic is bool && data.isPublic == true &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLevelResult(data) {
+      return data.keys().hasAll([
+          'studentId', 'level', 'score', 'bestScore', 'completionScore',
+          'efficiencyBonus', 'noHintBonus', 'perfectBonus', 'attempts',
+          'hintsUsed', 'timeSeconds', 'completed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'level', 'score', 'bestScore', 'completionScore',
+          'efficiencyBonus', 'noHintBonus', 'perfectBonus', 'attempts',
+          'hintsUsed', 'timeSeconds', 'completed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.level is int && data.level >= 1 && data.level <= 7 &&
+        data.score is int && data.score >= 0 && data.score <= 1000 &&
+        data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 1000 &&
+        data.bestScore >= data.score &&
+        data.completionScore is int && data.completionScore >= 0 && data.completionScore <= 500 &&
+        data.efficiencyBonus is int && data.efficiencyBonus >= 0 && data.efficiencyBonus <= 200 &&
+        data.noHintBonus is int && data.noHintBonus >= 0 && data.noHintBonus <= 100 &&
+        data.perfectBonus is int && data.perfectBonus >= 0 && data.perfectBonus <= 200 &&
+        data.attempts is int && data.attempts >= 1 && data.attempts <= 500 &&
+        data.hintsUsed is int && data.hintsUsed >= 0 && data.hintsUsed <= 100 &&
+        data.timeSeconds is int && data.timeSeconds >= 0 && data.timeSeconds <= 86400 &&
+        data.completed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidMissionLog(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentNickname', 'dayNumber', 'dateStr',
+          'accomplished', 'challenging', 'strategy', 'learned', 'bugsAndFixes',
+          'selfRating', 'mood', 'status', 'allowEdit', 'teacherNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentNickname', 'dayNumber', 'dateStr',
+          'accomplished', 'challenging', 'strategy', 'learned', 'bugsAndFixes',
+          'selfRating', 'mood', 'status', 'allowEdit', 'teacherNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.studentNickname is string && data.studentNickname.size() >= 2 && data.studentNickname.size() <= 30 &&
+        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 7 &&
+        isValidDateStr(data.dateStr) &&
+        data.accomplished is string && data.accomplished.size() <= 1000 &&
+        data.challenging is string && data.challenging.size() <= 1000 &&
+        data.strategy is string && data.strategy.size() <= 1000 &&
+        data.learned is string && data.learned.size() <= 1000 &&
+        data.bugsAndFixes is string && data.bugsAndFixes.size() <= 1000 &&
+        data.selfRating is int && data.selfRating >= 1 && data.selfRating <= 5 &&
+        data.mood in ['excited', 'proud', 'curious', 'challenged', 'focused', ''] &&
+        data.status in ['draft', 'submitted'] &&
+        data.allowEdit is bool &&
+        data.teacherNote is string && data.teacherNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Backend Calendar + Sequential Prerequisite Unlock Gate using server request.time + teacher overrides
+    function isLevelUnlockedBackend(studentId, levelNum) {
+      let studentDoc = get(/databases/$(database)/documents/students/$(studentId)).data;
+      let notManuallyLocked = !(levelNum in studentDoc.lockedOverride);
+      let manuallyUnlocked = levelNum in studentDoc.unlockedOverride;
+      let prereqMet = levelNum == 1 || ((levelNum - 1) in studentDoc.completedLevels);
+      let hasCampaign = exists(/databases/$(database)/documents/config/campaign);
+      let calendarUnlocked = levelNum == 1 || (
+        hasCampaign &&
+        request.time >= get(/databases/$(database)/documents/config/campaign).data.startTimestamp + duration.value((levelNum - 1) * 86400, 's')
+      );
+      return notManuallyLocked && (manuallyUnlocked || (calendarUnlocked && prereqMet));
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Campaign Configuration
+    match /config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(configId) && isTeacher() && isValidCampaignConfig(incoming());
+      allow update: if isValidId(configId) && isTeacher() && isValidCampaignConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['startDate', 'startTimestamp', 'campaignTitle', 'updatedAt', 'updatedBy']);
+      allow delete: if false;
+    }
+
+    // 2. Admins Registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isTeacher();
+      allow list: if isTeacher();
+      allow create: if isValidId(adminId) && isTeacher() && isValidAdminRecord(incoming(), adminId) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isTeacher();
+    }
+
+    // 3. Students (PII-isolated)
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (isOwner(studentId) || isTeacher());
+      allow list: if isTeacher();
+
+      allow create: if isValidId(studentId) && isValidStudentProfile(incoming(), studentId) &&
+        incoming().createdAt == request.time && (
+          isTeacher() || (
+            isOwner(studentId) &&
+            incoming().role == 'student' &&
+            incoming().xp == 0 &&
+            incoming().playerLevel == 1 &&
+            incoming().totalScore == 0 &&
+            incoming().completedLevels.size() == 0 &&
+            incoming().unlockedOverride.size() == 0 &&
+            incoming().lockedOverride.size() == 0 &&
+            incoming().achievements.size() == 0
+          )
+        );
+
+      allow update: if isValidId(studentId) && isValidStudentProfile(incoming(), studentId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt && (
+          (
+            isTeacher() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'fullName', 'avatarId', 'xp', 'playerLevel', 'totalScore',
+              'completedLevels', 'bestScores', 'unlockedOverride', 'lockedOverride',
+              'achievements', 'updatedAt'
+            ])
+          ) || (
+            isOwner(studentId) &&
+            incoming().role == existing().role &&
+            incoming().unlockedOverride == existing().unlockedOverride &&
+            incoming().lockedOverride == existing().lockedOverride && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'fullName', 'avatarId', 'updatedAt']) ||
+              (
+                incoming().totalScore >= existing().totalScore &&
+                incoming().xp >= existing().xp &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'xp', 'playerLevel', 'totalScore', 'completedLevels', 'bestScores', 'achievements', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(studentId) && isTeacher();
+    }
+
+    // 4. Public Leaderboard (Zero PII)
+    match /leaderboard/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && (resource == null || existing().isPublic == true);
+      allow list: if isSignedIn() && existing().isPublic == true;
+
+      allow create: if isValidId(studentId) && isValidLeaderboardEntry(incoming(), studentId) && (
+        isOwner(studentId) || isTeacher()
+      );
+
+      allow update: if isValidId(studentId) && isValidLeaderboardEntry(incoming(), studentId) &&
+        incoming().uid == existing().uid && (
+          (
+            isTeacher() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'avatarId', 'totalScore', 'completedCount', 'playerLevel', 'updatedAt'
+            ])
+          ) || (
+            isOwner(studentId) &&
+            incoming().totalScore >= existing().totalScore &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'avatarId', 'totalScore', 'completedCount', 'playerLevel', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(studentId) && isTeacher();
+    }
+
+    // 5. Level Results (Backend Calendar Unlock & High-Score Guard)
+    match /levelResults/{resultId} {
+      allow get: if isValidId(resultId) && (isTeacher() || (isVerified() && (resource == null || existing().studentId == request.auth.uid)));
+      allow list: if isTeacher() || (isVerified() && existing().studentId == request.auth.uid);
+
+      allow create: if isValidId(resultId) && isValidLevelResult(incoming()) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId)) && (
+          isTeacher() || (
+            isOwner(incoming().studentId) &&
+            isLevelUnlockedBackend(incoming().studentId, incoming().level)
+          )
+        );
+
+      allow update: if isValidId(resultId) && isValidLevelResult(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().level == existing().level &&
+        incoming().createdAt == existing().createdAt && (
+          (
+            isTeacher() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'score', 'bestScore', 'completionScore', 'efficiencyBonus', 'noHintBonus',
+              'perfectBonus', 'attempts', 'hintsUsed', 'timeSeconds', 'completed', 'updatedAt'
+            ])
+          ) || (
+            isOwner(existing().studentId) &&
+            isLevelUnlockedBackend(existing().studentId, existing().level) &&
+            incoming().bestScore >= existing().bestScore &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'score', 'bestScore', 'completionScore', 'efficiencyBonus', 'noHintBonus',
+              'perfectBonus', 'attempts', 'hintsUsed', 'timeSeconds', 'completed', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(resultId) && isTeacher();
+    }
+
+    // 6. Nightly Mission Logs (Terminal Lock after submission unless Teacher enables allowEdit)
+    match /missionLogs/{logId} {
+      allow get: if isValidId(logId) && (isTeacher() || (isVerified() && (resource == null || existing().studentId == request.auth.uid)));
+      allow list: if isTeacher() || (isVerified() && existing().studentId == request.auth.uid);
+
+      allow create: if isValidId(logId) && isValidMissionLog(incoming()) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId)) && (
+          isTeacher() || (
+            isOwner(incoming().studentId) &&
+            incoming().allowEdit == false &&
+            incoming().teacherNote == ''
+          )
+        );
+
+      allow update: if isValidId(logId) && isValidMissionLog(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().dayNumber == existing().dayNumber &&
+        incoming().dateStr == existing().dateStr &&
+        incoming().createdAt == existing().createdAt && (
+          (
+            isTeacher() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['allowEdit', 'teacherNote', 'status', 'updatedAt'])
+          ) || (
+            isOwner(existing().studentId) &&
+            (existing().status == 'draft' || existing().allowEdit == true) &&
+            incoming().teacherNote == existing().teacherNote &&
+            incoming().allowEdit == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentNickname', 'accomplished', 'challenging', 'strategy', 'learned',
+              'bugsAndFixes', 'selfRating', 'mood', 'status', 'allowEdit', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(logId) && isTeacher();
+    }
+  }
+}

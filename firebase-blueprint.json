@@ -1,0 +1,211 @@
+{
+  "entities": {
+    "CampaignConfig": {
+      "title": "CampaignConfig",
+      "description": "Global 7-day campaign calendar configuration managed by teachers.",
+      "type": "object",
+      "properties": {
+        "startDate": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10,
+          "minLength": 10,
+          "description": "ISO calendar date YYYY-MM-DD when Day 1 unlocks."
+        },
+        "startTimestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore Timestamp for UTC start of Day 1."
+        },
+        "campaignTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["startDate", "startTimestamp", "campaignTitle", "updatedAt", "updatedBy"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registered teacher/administrator role verification record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "createdAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Private student profile containing PII, progress, best scores, XP, and teacher overrides.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nickname": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "avatarId": { "type": "string", "enum": ["byte", "nova", "orbit", "quasar", "pulse", "vega"] },
+        "role": { "type": "string", "enum": ["student", "teacher"] },
+        "xp": { "type": "number" },
+        "playerLevel": { "type": "number" },
+        "totalScore": { "type": "number" },
+        "completedLevels": { "type": "array" },
+        "bestScores": { "type": "object" },
+        "unlockedOverride": { "type": "array" },
+        "lockedOverride": { "type": "array" },
+        "achievements": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "nickname",
+        "fullName",
+        "email",
+        "avatarId",
+        "role",
+        "xp",
+        "playerLevel",
+        "totalScore",
+        "completedLevels",
+        "bestScores",
+        "unlockedOverride",
+        "lockedOverride",
+        "achievements",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Publicly readable leaderboard projection containing only non-PII nickname and scores.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nickname": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "avatarId": { "type": "string", "enum": ["byte", "nova", "orbit", "quasar", "pulse", "vega"] },
+        "totalScore": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "playerLevel": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nickname", "avatarId", "totalScore", "completedCount", "playerLevel", "isPublic", "updatedAt"]
+    },
+    "LevelResult": {
+      "title": "LevelResult",
+      "description": "Per-level completion record and high score audit for a student.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "level": { "type": "number" },
+        "score": { "type": "number" },
+        "bestScore": { "type": "number" },
+        "completionScore": { "type": "number" },
+        "efficiencyBonus": { "type": "number" },
+        "noHintBonus": { "type": "number" },
+        "perfectBonus": { "type": "number" },
+        "attempts": { "type": "number" },
+        "hintsUsed": { "type": "number" },
+        "timeSeconds": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId",
+        "level",
+        "score",
+        "bestScore",
+        "completionScore",
+        "efficiencyBonus",
+        "noHintBonus",
+        "perfectBonus",
+        "attempts",
+        "hintsUsed",
+        "timeSeconds",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MissionLog": {
+      "title": "MissionLog",
+      "description": "Nightly student research and learning report locked after final submission unless teacher enables editing.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentNickname": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "dayNumber": { "type": "number" },
+        "dateStr": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10, "minLength": 10 },
+        "accomplished": { "type": "string", "maxLength": 1000 },
+        "challenging": { "type": "string", "maxLength": 1000 },
+        "strategy": { "type": "string", "maxLength": 1000 },
+        "learned": { "type": "string", "maxLength": 1000 },
+        "bugsAndFixes": { "type": "string", "maxLength": 1000 },
+        "selfRating": { "type": "number" },
+        "mood": { "type": "string", "enum": ["excited", "proud", "curious", "challenged", "focused", ""] },
+        "status": { "type": "string", "enum": ["draft", "submitted"] },
+        "allowEdit": { "type": "boolean" },
+        "teacherNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId",
+        "studentNickname",
+        "dayNumber",
+        "dateStr",
+        "accomplished",
+        "challenging",
+        "strategy",
+        "learned",
+        "bugsAndFixes",
+        "selfRating",
+        "mood",
+        "status",
+        "allowEdit",
+        "teacherNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/CampaignConfig" },
+      "description": "Global campaign settings such as startDate and startTimestamp."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Teacher and administrator role registry."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Private student accounts, PII, progress, best scores, and teacher overrides."
+    },
+    "/leaderboard/{studentId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII leaderboard entries displaying nicknames and total scores."
+    },
+    "/levelResults/{resultId}": {
+      "schema": { "$ref": "#/entities/LevelResult" },
+      "description": "Per-level validated game results and high scores."
+    },
+    "/missionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MissionLog" },
+      "description": "Nightly learning reflection logs with terminal submission lock."
+    }
+  }
+}
