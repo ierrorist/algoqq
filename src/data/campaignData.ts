@@ -1,12 +1,18 @@
 import type { AchievementDef, AvatarId, LevelMeta } from '../types';
 
+
 export const APP_IMAGES = {
-  heroStation: '/src/assets/images/hero_command_station_1796754834026.jpg',
-  robotByte: '/src/assets/images/robot_mascot_byte_1796754837340.jpg',
-  sectorMap: '/src/assets/images/sector_map_backdrop_1796754835392.jpg',
-  bossChamber: '/src/assets/images/boss_core_chamber_1796754835413.jpg',
-  victoryEmblem: '/src/assets/images/mission_victory_emblem_1796754836409.jpg',
+  heroStation: `${import.meta.env.BASE_URL}src/assets/images/hero_command_station_1796754834026.jpg`,
+
+  robotByte: `${import.meta.env.BASE_URL}src/assets/images/robot_mascot_byte_1796754837340.jpg`,
+
+  sectorMap: `${import.meta.env.BASE_URL}src/assets/images/sector_map_backdrop_1796754835392.jpg`,
+
+  bossChamber: `${import.meta.env.BASE_URL}src/assets/images/boss_core_chamber_1796754835413.jpg`,
+
+  victoryEmblem: `${import.meta.env.BASE_URL}src/assets/images/mission_victory_emblem_1796754836409.jpg`,
 } as const;
+
 
 export const AVATAR_OPTIONS: {
   id: AvatarId;
